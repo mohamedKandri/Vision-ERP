@@ -61,6 +61,20 @@ const NAV: { page: Page; label: Key; icon: ReactNode; group?: Group; perm?: stri
 /** Screens that need the whole width: the side menu shrinks to icons there. */
 const FULL_WIDTH = new Set<Page | "home">(["pos", "kitchen", "floor"]);
 const NAV_KEY = "bos.nav_open";
+/** True while the window is phone-sized (under 768 px wide). */
+function useNarrow(): boolean {
+  const q = "(max-width: 767px)";
+  const [narrow, setNarrow] = useState(() => window.matchMedia?.(q).matches ?? false);
+  useEffect(() => {
+    const m = window.matchMedia?.(q);
+    if (!m) return;
+    const on = () => setNarrow(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return narrow;
+}
+
 function readNavOpen(): boolean {
   try {
     const v = localStorage.getItem(NAV_KEY);
@@ -170,6 +184,8 @@ function Shell({
   const [page, setPage] = useState<Page | "home">(items.find((n) => n.page === defaultPage)?.page ?? "home");
   const [searching, setSearching] = useState(false);
   const [navOpen, setNavOpen] = useState(readNavOpen);
+  const narrow = useNarrow();
+  const [drawer, setDrawer] = useState(false);
   const toggleNav = () => {
     const v = !(navOpen && !FULL_WIDTH.has(page));
     setNavOpen(v);
@@ -266,15 +282,26 @@ function Shell({
         user={user}
         version={version}
         app={current ? t(current.label) : null}
+        narrow={narrow}
+        onMenu={() => setDrawer(true)}
         onHome={() => setPage("home")}
         onSearch={() => setSearching(true)}
         onMe={() => setPage("me")}
         onLock={onLogout}
       />
       <div className="flex min-h-0 flex-1">
-        <SideNav items={items} page={page} open={navOpen && !FULL_WIDTH.has(page)} onToggle={toggleNav} onOpen={setPage} />
+        {!narrow && <SideNav items={items} page={page} open={navOpen && !FULL_WIDTH.has(page)} onToggle={toggleNav} onOpen={setPage} />}
         <main className="min-h-0 min-w-0 flex-1 overflow-auto">{body}</main>
       </div>
+      {narrow && drawer && (
+        // Phone: the menu slides over the screen; choosing an app closes it.
+        <div className="fixed inset-0 z-[75] flex bg-black/40" onClick={() => setDrawer(false)}>
+          <div className="flex h-full shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <SideNav items={items} page={page} open onToggle={() => setDrawer(false)}
+              onOpen={(p) => { setPage(p); setDrawer(false); }} />
+          </div>
+        </div>
+      )}
       {searching && (
         <AppSearch
           items={items}
@@ -416,8 +443,8 @@ function AppSearch({ items, onClose, onOpen }: { items: NavItem[]; onClose: () =
 }
 
 /** Top bar: home, product and app name, search, register, connection, clock, user, lock. */
-function StatusBar({ user, version, app, onHome, onSearch, onMe, onLock }: {
-  user: SessionUser; version: string; app: string | null; onHome: () => void; onSearch: () => void; onMe: () => void; onLock: () => void;
+function StatusBar({ user, version, app, narrow, onMenu, onHome, onSearch, onMe, onLock }: {
+  user: SessionUser; version: string; app: string | null; narrow: boolean; onMenu: () => void; onHome: () => void; onSearch: () => void; onMe: () => void; onLock: () => void;
 }) {
   const t = useT();
   const [now, setNow] = useState(new Date());
@@ -430,22 +457,34 @@ function StatusBar({ user, version, app, onHome, onSearch, onMe, onLock }: {
   }, []);
   const initials = user.name.split(/\s+/).map((w) => w[0] ?? "").join("").slice(0, 2).toUpperCase();
   return (
-    <header className="bar flex h-12 shrink-0 items-center gap-3 pe-1 text-[13px]">
-      <button onClick={onHome} aria-label={t("home")} title={t("home")} className="flex h-12 w-14 shrink-0 items-center justify-center hover:bg-white/10">
-        <LayoutGrid className="h-5 w-5" />
-      </button>
-      <b className="shrink-0 text-[15px] font-semibold">Vision</b>
+    <header className="bar flex h-12 shrink-0 items-center gap-2 pe-1 text-[13px] md:gap-3">
+      {narrow ? (
+        <button onClick={onMenu} aria-label={t("nav_expand")} title={t("nav_expand")} className="flex h-12 w-12 shrink-0 items-center justify-center hover:bg-white/10">
+          <MenuIcon className="h-5 w-5" />
+        </button>
+      ) : (
+        <button onClick={onHome} aria-label={t("home")} title={t("home")} className="flex h-12 w-14 shrink-0 items-center justify-center hover:bg-white/10">
+          <LayoutGrid className="h-5 w-5" />
+        </button>
+      )}
+      {(!narrow || !app) && <b className="shrink-0 text-[15px] font-semibold">Vision</b>}
       {app && (
         <>
-          <span className="opacity-50" aria-hidden="true">|</span>
-          <span className="truncate text-[15px]">{app}</span>
+          {!narrow && <span className="opacity-50" aria-hidden="true">|</span>}
+          <span className="min-w-0 truncate text-[15px]">{app}</span>
         </>
       )}
-      <button onClick={onSearch} className="mx-auto flex h-8 w-full min-w-0 max-w-md items-center gap-2 rounded-md bg-white px-3 text-start text-[#616161] hover:bg-white/90">
-        <Search className="h-4 w-4 shrink-0" />
-        <span className="flex-1 truncate">{t("search_apps")}</span>
-        <span className="hidden text-xs opacity-70 sm:inline">Ctrl K</span>
-      </button>
+      {narrow ? (
+        <button onClick={onSearch} aria-label={t("search_apps")} title={t("search_apps")} className="ms-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-white/10">
+          <Search className="h-5 w-5" />
+        </button>
+      ) : (
+        <button onClick={onSearch} className="mx-auto flex h-8 w-full min-w-0 max-w-md items-center gap-2 rounded-md bg-white px-3 text-start text-[#616161] hover:bg-white/90">
+          <Search className="h-4 w-4 shrink-0" />
+          <span className="flex-1 truncate">{t("search_apps")}</span>
+          <span className="hidden text-xs opacity-70 sm:inline">Ctrl K</span>
+        </button>
+      )}
       <span className="hidden lg:inline">{t("cash_register")} {dev?.register ?? "main"}</span>
       {dev?.mode === "client" ? (
         <span className={`hidden sm:inline ${online ? "text-emerald-300" : "text-red-300"}`}>● {online ? dev.host : t("err_offline")}</span>
@@ -453,7 +492,7 @@ function StatusBar({ user, version, app, onHome, onSearch, onMe, onLock }: {
         <span className="hidden text-emerald-300 sm:inline">● {t("dev_mode_host").split(" (")[0]}</span>
       )}
       <span className="num hidden opacity-60 xl:inline">v{version}</span>
-      <span className="num">{now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+      <span className="num hidden whitespace-nowrap sm:inline">{now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
       <button onClick={onMe} title={`${user.name} · ${t(`role_${user.role}`)}`} className="flex h-11 items-center gap-2 rounded-md px-2 hover:bg-white/10">
         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#c7e0f4] text-xs font-semibold text-[#0c3b5e]">{initials}</span>
         <span className="hidden text-start leading-tight md:block">

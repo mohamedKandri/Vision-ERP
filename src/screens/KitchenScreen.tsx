@@ -23,6 +23,13 @@ function beep() {
   }
 }
 
+/** "07:42" under an hour, "2 h 05" under a day, "3 j" after that (a ticket left open). */
+function waitText(mins: number, secs: number): string {
+  if (mins < 60) return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  if (mins < 1440) return `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, "0")}`;
+  return `${Math.floor(mins / 1440)} j`;
+}
+
 /** Kitchen Display: live tickets as cards, tap items, bump tickets, recall. */
 export function KitchenScreen() {
   const t = useT();
@@ -157,7 +164,7 @@ export function KitchenScreen() {
                     </span>
                   </span>
                   <span className="flex shrink-0 flex-col items-end">
-                    <b className="num text-2xl" dir="ltr">{String(mins).padStart(2, "0")}:{String(secs).padStart(2, "0")}</b>
+                    <b className="num text-2xl" dir="ltr">{waitText(mins, secs)}</b>
                     <span className={`text-xs font-semibold ${st === "late" ? "uppercase" : ""}`}>{t(st === "ok" ? "kds_on_time" : st === "soon" ? "kds_soon" : "kds_late")}</span>
                   </span>
                 </div>

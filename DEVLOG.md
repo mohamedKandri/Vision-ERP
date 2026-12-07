@@ -1029,3 +1029,38 @@ Mocked up first (canvas "Rapports · style B"), then built.
   and backups, the `burger-os` program and crate names, the receipt QR prefix.
 - Verified: Rust 126 pass, Vitest 108 pass, `tsc` clean; the demo shows "Vision" on the
   login screen, the top bar and the window title.
+
+## Settings in the "business" style, and phone-sized screens (2026-12-07)
+
+### Settings (`SettingsScreen.tsx`), mocked up first (canvas "Paramètres · style B")
+- **Section menu** instead of one long page: Restaurant, Receipt, Taxes and discounts,
+  Order types, Printing and drawer, Stock, Happy hour, Kitchen, Loyalty, Security, Backups.
+  The old "Sales" block (14 unrelated settings) is split across them.
+- **Save bar at the top** (sticky): Save, Discard changes, and the number of unsaved
+  changes. Each changed setting is marked, and its section has a dot in the menu. Changes
+  are kept when moving between sections.
+- **Each setting is a row**: name and a short explanation, control on the right (stacked on
+  a phone). Switches for yes/no settings; three buttons for the default language.
+- **Search** across all settings (name, explanation, section).
+- **Live receipt preview** for Restaurant and Receipt; changed lines highlighted.
+- Read-only notice for people without the settings right. Backups keep their card.
+
+### Phone-sized screens (Android phones)
+- Under 768 px wide the side menu is hidden; a ☰ button in the top bar opens it as a
+  drawer over the screen, and choosing an app closes it. The top bar keeps the app name,
+  a search icon, the user and lock.
+- Reports and Settings: the section menu becomes a row of tabs.
+- Kitchen: a ticket open for over an hour shows "2 h 05", over a day "3 j" (it showed
+  minutes only, e.g. "19839:07").
+
+### Verified
+- `tsc` clean, Vitest 108 pass.
+- Demo database, driven by scripts: settings 13 checks (sections, unsaved count, marked
+  row, preview, search, save writes both changes, backups card, no sideways scrolling at
+  800×1280 and 412×900); phone 412×900: home, till, kitchen, reports, settings without
+  sideways scrolling, menu as a drawer; kitchen 11 checks still pass.
+
+### Not verified
+- Not run on a real Android device yet (planned when one is connected over USB).
+- On a phone the till stacks the order above the products, so you scroll between them; a
+  tablet in landscape shows both side by side.

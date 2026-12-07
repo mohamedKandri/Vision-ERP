@@ -144,15 +144,15 @@ export function ReportsScreen() {
       </div>
       {!valid && <p className="px-4 pt-2 text-sm text-red-500">{t("rp_bad_range")}</p>}
 
-      <div className="flex flex-1 flex-wrap items-stretch">
-        <nav aria-label={t("rp_sections")} className="min-w-0 flex-[1_1_210px] border-e line bg-[var(--panel-2)] py-2.5 md:max-w-[240px]">
+      <div className="flex flex-1 flex-col md:flex-row md:items-stretch">
+        <nav aria-label={t("rp_sections")} className="no-scrollbar flex min-w-0 gap-1 overflow-x-auto border-b line bg-[var(--panel-2)] p-1.5 md:block md:max-w-[240px] md:flex-[1_1_210px] md:overflow-visible md:border-b-0 md:border-e md:px-0 md:py-2.5">
           <SectionLink on={section === "overview"} onClick={() => setSection("overview")} label={t("rp_overview")} />
           {GROUPS.map((g) => {
             const list = g.ids.map((id) => tables.find((x) => x.id === id)).filter((x): x is Table => !!x);
             if (!list.length) return null;
             return (
-              <div key={g.label}>
-                <div className="muted px-4 pb-1 pt-3 text-xs font-bold">{t(g.label)}</div>
+              <div key={g.label} className="contents md:block">
+                <div className="muted hidden px-4 pb-1 pt-3 text-xs font-bold md:block">{t(g.label)}</div>
                 {list.map((x) => <SectionLink key={x.id} on={section === x.id} onClick={() => setSection(x.id)} label={x.title} />)}
               </div>
             );
@@ -179,7 +179,7 @@ export function ReportsScreen() {
 function SectionLink({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
   return (
     <button onClick={onClick} aria-current={on ? "page" : undefined}
-      className={`mx-1.5 flex min-h-10 w-[calc(100%-12px)] items-center rounded-md px-3 text-start ${on ? "sel sel-mark font-semibold" : "hov"}`}>
+      className={`flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-md px-3 text-start md:mx-1.5 md:w-[calc(100%-12px)] md:whitespace-normal ${on ? "sel sel-mark font-semibold" : "hov"}`}>
       {label}
     </button>
   );

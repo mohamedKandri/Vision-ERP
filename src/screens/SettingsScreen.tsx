@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { Archive, ChefHat, Clock, Lock, Percent, Printer, Receipt, Save, Search, ShoppingCart, Star, Store, Boxes } from "lucide-react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Modal } from "../components/ui";
-import { Button, Card, Field, inputCls, Select, TextInput, Toggle, useToast } from "../components/ui";
+import { Button, Card, inputCls, Select, TextInput, useToast } from "../components/ui";
 import { errorText, LANG_NAMES, useT, type Key } from "../i18n";
 import { formatMoney, parseMoney } from "../lib/money";
 import { rpc, type Lang, type Settings, type TaxRow } from "../lib/rpc";
@@ -14,89 +15,81 @@ type FieldDef =
   | { key: string; type: "enum"; options: { value: string; label: Key | string }[] }
   | { key: string; type: "tax" }
   | { key: string; type: "logo" }
+  | { key: string; type: "lang" }
   | { key: string; type: "time" };
 
-const SECTIONS: { title: Key; fields: FieldDef[] }[] = [
+type SectionId = "shop" | "receipt" | "taxes" | "order_types" | "printing" | "stock" | "happy_hour" | "kitchen" | "loyalty" | "security" | "backup";
+
+/** Settings grouped by what they are about. A section may have several titled groups. */
+const SECTIONS: { id: SectionId; title: Key; hint: Key; icon: ReactNode; desc?: Key; preview?: boolean; groups: { title?: Key; fields: FieldDef[] }[] }[] = [
   {
-    title: "section_shop",
-    fields: [
-      { key: "shop_name", type: "text" },
-      { key: "shop_address", type: "textarea" },
-      { key: "shop_phone", type: "text" },
-      { key: "shop_ice", type: "text" },
-      { key: "shop_if", type: "text" },
-      { key: "shop_rc", type: "text" },
-      { key: "shop_patente", type: "text" },
-      { key: "shop_logo", type: "logo" },
-      { key: "default_language", type: "enum", options: (Object.keys(LANG_NAMES) as Lang[]).map((l) => ({ value: l, label: LANG_NAMES[l] })) },
+    id: "shop", title: "section_shop", hint: "set_hint_shop", icon: <Store />, desc: "set_desc_shop", preview: true,
+    groups: [
+      { title: "set_identity", fields: [{ key: "shop_name", type: "text" }, { key: "shop_address", type: "textarea" }, { key: "shop_phone", type: "text" }, { key: "shop_logo", type: "logo" }] },
+      { title: "set_legal", fields: [{ key: "shop_ice", type: "text" }, { key: "shop_if", type: "text" }, { key: "shop_rc", type: "text" }, { key: "shop_patente", type: "text" }] },
+      { title: "set_language", fields: [{ key: "default_language", type: "lang" }] },
     ],
   },
   {
-    title: "section_receipt",
-    fields: [
-      { key: "receipt_header", type: "textarea" },
-      { key: "receipt_footer", type: "textarea" },
-      { key: "receipt_show_qr", type: "bool" },
-    ],
+    id: "receipt", title: "section_receipt", hint: "set_hint_receipt", icon: <Receipt />, preview: true,
+    groups: [{ fields: [{ key: "receipt_header", type: "textarea" }, { key: "receipt_footer", type: "textarea" }, { key: "receipt_show_qr", type: "bool" }] }],
   },
   {
-    title: "section_sales",
-    fields: [
+    id: "taxes", title: "section_taxes", hint: "set_hint_taxes", icon: <Percent />,
+    groups: [{ fields: [
       { key: "default_tax_id", type: "tax" },
       { key: "tax_rounding", type: "enum", options: [{ value: "per_line", label: "rounding_per_line" }, { value: "global", label: "rounding_global" }] },
       { key: "discount_pin_threshold_bp", type: "percent" },
-      { key: "auto_lock_minutes", type: "int", min: 0, max: 240 },
-      { key: "order_type_dine_in", type: "bool" },
-      { key: "order_type_takeaway", type: "bool" },
-      { key: "order_type_delivery", type: "bool" },
-      { key: "delivery_fee_cents", type: "money" },
-      { key: "print_kitchen_tickets", type: "bool" },
-      { key: "auto_print_receipt", type: "bool" },
-      { key: "drawer_on_cash", type: "bool" },
-      { key: "stock_restore_on_void", type: "bool" },
-      { key: "stock_restore_on_refund", type: "bool" },
-      { key: "auto_86_on_stockout", type: "bool" },
-    ],
+    ] }],
   },
   {
-    title: "section_happy_hour",
-    fields: [
-      { key: "happy_hour_enabled", type: "bool" },
-      { key: "happy_hour_start_min", type: "time" },
-      { key: "happy_hour_end_min", type: "time" },
-    ],
+    id: "order_types", title: "section_order_types", hint: "set_hint_order_types", icon: <ShoppingCart />,
+    groups: [{ fields: [{ key: "order_type_dine_in", type: "bool" }, { key: "order_type_takeaway", type: "bool" }, { key: "order_type_delivery", type: "bool" }, { key: "delivery_fee_cents", type: "money" }] }],
   },
   {
-    title: "section_kitchen",
-    fields: [
-      { key: "kds_warn_minutes", type: "int", min: 1, max: 120 },
-      { key: "kds_late_minutes", type: "int", min: 1, max: 240 },
-    ],
+    id: "printing", title: "section_printing", hint: "set_hint_printing", icon: <Printer />,
+    groups: [{ fields: [{ key: "print_kitchen_tickets", type: "bool" }, { key: "auto_print_receipt", type: "bool" }, { key: "drawer_on_cash", type: "bool" }] }],
   },
   {
-    title: "section_loyalty",
-    fields: [
+    id: "stock", title: "section_stock", hint: "set_hint_stock", icon: <Boxes />,
+    groups: [{ fields: [{ key: "stock_restore_on_void", type: "bool" }, { key: "stock_restore_on_refund", type: "bool" }, { key: "auto_86_on_stockout", type: "bool" }] }],
+  },
+  {
+    id: "happy_hour", title: "section_happy_hour", hint: "set_hint_happy_hour", icon: <Clock />,
+    groups: [{ fields: [{ key: "happy_hour_enabled", type: "bool" }, { key: "happy_hour_start_min", type: "time" }, { key: "happy_hour_end_min", type: "time" }] }],
+  },
+  {
+    id: "kitchen", title: "section_kitchen", hint: "set_hint_kitchen", icon: <ChefHat />,
+    groups: [{ fields: [{ key: "kds_warn_minutes", type: "int", min: 1, max: 120 }, { key: "kds_late_minutes", type: "int", min: 1, max: 240 }] }],
+  },
+  {
+    id: "loyalty", title: "section_loyalty", hint: "set_hint_loyalty", icon: <Star />,
+    groups: [{ fields: [
       { key: "loyalty_mode", type: "enum", options: [{ value: "none", label: "loyalty_none" }, { value: "stamps", label: "loyalty_stamps" }, { value: "points", label: "loyalty_points" }] },
       { key: "loyalty_stamps_needed", type: "int", min: 2, max: 100 },
       { key: "loyalty_points_per_mad", type: "int", min: 0, max: 100 },
       { key: "loyalty_point_value_cents", type: "money" },
-    ],
+    ] }],
   },
   {
-    title: "section_backup",
-    fields: [
-      { key: "backup_daily", type: "bool" },
-      { key: "backup_keep_days", type: "int", min: 1, max: 365 },
-    ],
+    id: "security", title: "section_security", hint: "set_hint_security", icon: <Lock />,
+    groups: [{ fields: [{ key: "auto_lock_minutes", type: "int", min: 0, max: 240 }] }],
+  },
+  {
+    id: "backup", title: "section_backup", hint: "set_hint_backup", icon: <Archive />,
+    groups: [{ fields: [{ key: "backup_daily", type: "bool" }, { key: "backup_keep_days", type: "int", min: 1, max: 365 }] }],
   },
 ];
 
-function MoneyInput({ cents, onChange, lang }: { cents: number; onChange: (c: number) => void; lang: Lang }) {
+const norm = (x: string) => x.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+function MoneyInput({ cents, onChange, lang, id }: { cents: number; onChange: (c: number) => void; lang: Lang; id: string }) {
   const [text, setText] = useState((cents / 100).toFixed(2));
   useEffect(() => setText((cents / 100).toFixed(2)), [cents]);
   const parsed = parseMoney(text);
   return (
     <TextInput
+      id={id}
       inputMode="decimal"
       value={text}
       onChange={(e) => setText(e.target.value)}
@@ -106,12 +99,24 @@ function MoneyInput({ cents, onChange, lang }: { cents: number; onChange: (c: nu
   );
 }
 
+function Switch({ id, checked, onChange }: { id: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button id={id} type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="flex min-h-11 items-center">
+      <span className={`relative h-6 w-11 shrink-0 rounded-full border transition ${checked ? "border-transparent bg-brand" : "border-[var(--input-bottom)]"}`}>
+        <span className={`absolute top-[3px] h-4 w-4 rounded-full transition-all ${checked ? "start-[22px] bg-white" : "start-[3px] bg-[var(--input-bottom)]"}`} />
+      </span>
+    </button>
+  );
+}
+
 export function SettingsScreen({ canEdit, onSaved }: { canEdit: boolean; onSaved: (s: Settings) => void }) {
   const t = useT();
   const toast = useToast();
   const [saved, setSaved] = useState<Settings | null>(null);
   const [draft, setDraft] = useState<Settings>({});
   const [taxes, setTaxes] = useState<TaxRow[]>([]);
+  const [section, setSection] = useState<SectionId>("shop");
+  const [q, setQ] = useState("");
 
   useEffect(() => {
     rpc<Settings>("settings.get").then((s) => {
@@ -126,7 +131,8 @@ export function SettingsScreen({ canEdit, onSaved }: { canEdit: boolean; onSaved
 
   const set = (k: string, v: string | number | boolean) => setDraft((d) => ({ ...d, [k]: v }));
   const changed = Object.fromEntries(Object.entries(draft).filter(([k, v]) => saved[k] !== v));
-  const dirty = Object.keys(changed).length > 0;
+  const nChanged = Object.keys(changed).length;
+  const isChanged = (k: string) => k in changed;
 
   const save = async () => {
     try {
@@ -141,122 +147,201 @@ export function SettingsScreen({ canEdit, onSaved }: { canEdit: boolean; onSaved
   };
 
   const label = (k: string) => t(k as Key);
+  const help = (k: string) => {
+    const h = t(`help_${k}` as Key);
+    return h === `help_${k}` ? "" : h;
+  };
 
-  const render = (f: FieldDef) => {
+  const control = (f: FieldDef): ReactNode => {
     const v = draft[f.key];
+    const id = `set-${f.key}`;
     switch (f.type) {
       case "bool":
-        return <Toggle key={f.key} checked={Boolean(v)} onChange={(b) => set(f.key, b)} label={label(f.key)} />;
+        return <Switch id={id} checked={Boolean(v)} onChange={(b) => set(f.key, b)} />;
       case "text":
-        return (
-          <Field key={f.key} label={label(f.key)}>
-            <TextInput value={String(v ?? "")} onChange={(e) => set(f.key, e.target.value)} />
-          </Field>
-        );
+        return <TextInput id={id} value={String(v ?? "")} onChange={(e) => set(f.key, e.target.value)} />;
       case "textarea":
-        return (
-          <Field key={f.key} label={label(f.key)}>
-            <textarea className={`${inputCls} min-h-20 p-3`} value={String(v ?? "")} onChange={(e) => set(f.key, e.target.value)} />
-          </Field>
-        );
+        return <textarea id={id} className={`${inputCls} min-h-20 p-3`} value={String(v ?? "")} onChange={(e) => set(f.key, e.target.value)} />;
       case "int":
-        return (
-          <Field key={f.key} label={label(f.key)}>
-            <TextInput type="number" inputMode="numeric" min={f.min} max={f.max} value={Number(v ?? 0)} onChange={(e) => set(f.key, Math.trunc(Number(e.target.value) || 0))} />
-          </Field>
-        );
+        return <TextInput id={id} type="number" inputMode="numeric" min={f.min} max={f.max} value={Number(v ?? 0)} onChange={(e) => set(f.key, Math.trunc(Number(e.target.value) || 0))} />;
       case "percent":
-        return (
-          <Field key={f.key} label={label(f.key)}>
-            <TextInput type="number" inputMode="decimal" min={0} max={100} step={0.5} value={Number(v ?? 0) / 100} onChange={(e) => set(f.key, Math.round((Number(e.target.value) || 0) * 100))} />
-          </Field>
-        );
+        return <TextInput id={id} type="number" inputMode="decimal" min={0} max={100} step={0.5} value={Number(v ?? 0) / 100} onChange={(e) => set(f.key, Math.round((Number(e.target.value) || 0) * 100))} />;
       case "money":
-        return (
-          <Field key={f.key} label={label(f.key)}>
-            <MoneyInput cents={Number(v ?? 0)} onChange={(c) => set(f.key, c)} lang={t.lang} />
-          </Field>
-        );
+        return <MoneyInput id={id} cents={Number(v ?? 0)} onChange={(c) => set(f.key, c)} lang={t.lang} />;
       case "enum":
-        return (
-          <Field key={f.key} label={label(f.key)}>
-            <Select<string> value={String(v)} onChange={(x) => set(f.key, x)} options={f.options.map((o) => ({ value: o.value, label: o.label in LANG_NAMES || !o.label.includes("_") ? o.label : t(o.label as Key) }))} />
-          </Field>
-        );
+        return <Select<string> value={String(v)} onChange={(x) => set(f.key, x)} options={f.options.map((o) => ({ value: o.value, label: !o.label.includes("_") ? o.label : t(o.label as Key) }))} />;
       case "tax":
+        return <Select<number> value={Number(v)} onChange={(x) => set(f.key, x)} options={taxes.filter((x) => x.active).map((x) => ({ value: x.id, label: x.name }))} />;
+      case "lang":
         return (
-          <Field key={f.key} label={label(f.key)}>
-            <Select<number> value={Number(v)} onChange={(x) => set(f.key, x)} options={taxes.filter((x) => x.active).map((x) => ({ value: x.id, label: x.name }))} />
-          </Field>
+          <div role="group" aria-label={label(f.key)} className="flex overflow-hidden rounded-md border line-strong">
+            {(Object.keys(LANG_NAMES) as Lang[]).map((l) => (
+              <button key={l} type="button" aria-pressed={v === l} onClick={() => set(f.key, l)}
+                className={`min-h-11 flex-1 border-e line font-semibold last:border-e-0 ${v === l ? "sel text-brand shadow-[inset_0_-3px_0_var(--color-brand)]" : "hov"}`}>
+                {LANG_NAMES[l]}
+              </button>
+            ))}
+          </div>
         );
       case "time": {
         const m = Number(v ?? 0);
         const hhmm = `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
         return (
-          <Field key={f.key} label={label(f.key)}>
-            <TextInput
-              type="time"
-              dir="ltr"
-              value={hhmm}
-              onChange={(e) => {
-                const [h, mi] = e.target.value.split(":").map(Number);
-                if (Number.isFinite(h) && Number.isFinite(mi)) set(f.key, h * 60 + mi);
-              }}
-            />
-          </Field>
+          <TextInput id={id} type="time" dir="ltr" value={hhmm}
+            onChange={(e) => {
+              const [h, mi] = e.target.value.split(":").map(Number);
+              if (Number.isFinite(h) && Number.isFinite(mi)) set(f.key, h * 60 + mi);
+            }} />
         );
       }
       case "logo":
         return (
-          <Field key={f.key} label={label(f.key)}>
-            <div className="flex items-center gap-3">
-              {v ? <img src={String(v)} alt="" className="h-16 w-16 rounded-lg bg-white object-contain" /> : null}
-              <label className="panel-2 border line flex min-h-12 cursor-pointer items-center rounded-xl px-4">
-                {t("choose_image")}
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    shrinkImage(file, 384).then((url) => set(f.key, url));
-                  }}
-                />
-              </label>
-              {v ? (
-                <Button variant="plain" onClick={() => set(f.key, "")}>
-                  {t("remove")}
-                </Button>
-              ) : null}
-            </div>
-          </Field>
+          <div className="flex flex-wrap items-center gap-3">
+            {v ? <img src={String(v)} alt="" className="h-16 w-16 rounded-md bg-white object-contain" /> : <span className="muted flex h-16 w-16 items-center justify-center rounded-md border border-dashed line-strong text-xs">—</span>}
+            <label className="hov flex min-h-11 cursor-pointer items-center rounded-md border line-strong px-4 font-semibold">
+              {t("choose_image")}
+              <input type="file" accept="image/png,image/jpeg" className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) shrinkImage(file, 384).then((url) => set(f.key, url));
+                }} />
+            </label>
+            {v ? <Button variant="plain" onClick={() => set(f.key, "")}>{t("remove")}</Button> : null}
+          </div>
         );
     }
   };
 
-  return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 pb-28">
-      <fieldset disabled={!canEdit} className="contents">
-        {SECTIONS.map((s) => (
-          <Card key={s.title} title={t(s.title)}>
-            <div className="flex flex-col gap-3">{s.fields.map(render)}</div>
-          </Card>
-        ))}
-      </fieldset>
-      {canEdit && <BackupCard />}
-      {canEdit && (
-        <div className="fixed bottom-0 end-0 start-0 flex justify-end gap-3 border-t line panel p-3 md:start-56">
-          <Button disabled={!dirty} onClick={() => setDraft(saved)}>
-            {t("cancel")}
-          </Button>
-          <Button variant="primary" disabled={!dirty} onClick={save}>
-            {t("save")}
-          </Button>
+  // One setting: name and explanation on one side, the control on the other (stacked on a phone).
+  const row = (f: FieldDef) => {
+    const ch = isChanged(f.key);
+    const h = help(f.key);
+    const labelled = !["enum", "tax", "lang", "logo"].includes(f.type);
+    return (
+      <div key={f.key} data-setting={f.key} className={`flex flex-wrap items-center gap-x-6 gap-y-2 border-b line px-4 py-3 last:border-b-0 sm:px-5 ${ch ? "bg-amber-400/10" : ""}`}>
+        <div className="flex min-w-0 flex-[1_1_220px] flex-col gap-0.5">
+          {labelled ? <label htmlFor={`set-${f.key}`} className="font-semibold">{label(f.key)}{ch && <Badge t={t("set_changed")} />}</label>
+            : <span className="font-semibold">{label(f.key)}{ch && <Badge t={t("set_changed")} />}</span>}
+          {h && <span className="muted text-xs">{h}</span>}
         </div>
-      )}
+        <div className={`min-w-0 ${f.type === "bool" ? "flex flex-[0_0_auto] justify-end" : "flex-[1_1_300px]"}`}>{control(f)}</div>
+      </div>
+    );
+  };
+
+  const query = norm(q.trim());
+  const matches = query
+    ? SECTIONS.map((sec) => ({ sec, fields: sec.groups.flatMap((g) => g.fields).filter((f) => norm(`${label(f.key)} ${help(f.key)} ${t(sec.title)}`).includes(query)) })).filter((x) => x.fields.length)
+    : [];
+  const cur = SECTIONS.find((x) => x.id === section)!;
+
+  return (
+    <div className="flex min-h-full flex-col">
+      <div role="toolbar" aria-label={t("save")} className="sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b line bg-[var(--panel)] px-4 py-2">
+        {canEdit ? (
+          <>
+            <Button variant="primary" className="!min-h-10" disabled={!nChanged} onClick={save}><Save className="me-1.5 inline h-4 w-4" />{t("save")}</Button>
+            <Button className="!min-h-10" disabled={!nChanged} onClick={() => setDraft(saved)}>{t("set_discard")}</Button>
+            {nChanged > 0 && (
+              <span className="flex items-center gap-1.5 rounded-full bg-[#fff4ce] px-3 py-1 text-[13px] font-semibold text-[#835b00] dark:bg-amber-500/15 dark:text-amber-300" data-testid="set-dirty">
+                <span className="h-2 w-2 rounded-full bg-[#c19c00]" />{t("set_n_changes", { n: nChanged })}
+              </span>
+            )}
+          </>
+        ) : (
+          <span className="muted text-[13px]">{t("set_read_only")}</span>
+        )}
+        <span className="flex-1" />
+        <div className="relative w-72 max-w-full">
+          <Search className="muted pointer-events-none absolute start-2.5 top-1/2 h-4 w-4 -translate-y-1/2" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("set_search")} aria-label={t("set_search")}
+            className="h-10 w-full rounded-md border line-strong border-b-[var(--input-bottom)] bg-[var(--panel)] ps-8 pe-2 outline-none focus:border-b-brand" />
+        </div>
+      </div>
+
+      <div className="flex flex-1 flex-col md:flex-row">
+        {/* Sections: a column on a PC or tablet, a scrolling row of tabs on a phone. */}
+        <nav aria-label={t("nav_settings")} className="no-scrollbar flex shrink-0 gap-1 overflow-x-auto border-b line bg-[var(--panel-2)] p-1.5 md:w-64 md:flex-col md:overflow-visible md:border-b-0 md:border-e md:py-2.5">
+          {SECTIONS.map((sec) => {
+            const on = !query && section === sec.id;
+            const dirtyHere = sec.groups.some((g) => g.fields.some((f) => isChanged(f.key)));
+            return (
+              <button key={sec.id} onClick={() => { setSection(sec.id); setQ(""); }} aria-current={on ? "page" : undefined}
+                className={`flex shrink-0 items-center gap-3 rounded-md px-3 py-2 text-start [&>svg]:h-[18px] [&>svg]:w-[18px] [&>svg]:shrink-0 ${on ? "sel sel-mark" : "hov"}`}>
+                {sec.icon}
+                <span className="flex min-w-0 flex-col">
+                  <span className={`whitespace-nowrap ${on ? "font-semibold" : ""}`}>{t(sec.title)}{dirtyHere && <span className="ms-1.5 inline-block h-2 w-2 rounded-full bg-[#c19c00] align-middle" aria-label={t("set_changed")} />}</span>
+                  <span className="muted hidden truncate text-xs md:block">{t(sec.hint)}</span>
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="flex min-w-0 flex-1 flex-wrap items-start gap-5 p-4 sm:p-5">
+          <fieldset disabled={!canEdit} className="flex min-w-0 flex-[999_1_480px] flex-col gap-4">
+            {query ? (
+              matches.length === 0 ? <p className="muted">{t("set_no_match")}</p> : matches.map(({ sec, fields }) => (
+                <section key={sec.id} className="card rounded-2xl">
+                  <h2 className="border-b line px-5 py-3 text-base font-semibold">{t(sec.title)}</h2>
+                  {fields.map(row)}
+                </section>
+              ))
+            ) : (
+              <>
+                <div>
+                  <h1 className="text-2xl font-semibold">{t(cur.title)}</h1>
+                  {cur.desc && <p className="muted mt-1">{t(cur.desc)}</p>}
+                </div>
+                {cur.groups.map((g, i) => (
+                  <section key={i} className="card rounded-2xl">
+                    {g.title && <h2 className="border-b line px-5 py-3 text-base font-semibold">{t(g.title)}</h2>}
+                    {g.fields.map(row)}
+                  </section>
+                ))}
+              </>
+            )}
+          </fieldset>
+          {!query && cur.id === "backup" && canEdit && <div className="w-full"><BackupCard /></div>}
+          {!query && cur.preview && <ReceiptPreview s={draft} changed={isChanged} />}
+        </div>
+      </div>
       {toast.node}
     </div>
+  );
+}
+
+function Badge({ t }: { t: string }) {
+  return <span className="ms-2 rounded-full bg-[#fff4ce] px-1.5 py-px align-middle text-[11px] font-bold text-[#835b00] dark:bg-amber-500/15 dark:text-amber-300">{t}</span>;
+}
+
+/** What the top and bottom of a receipt will look like with the settings being edited. */
+function ReceiptPreview({ s, changed }: { s: Settings; changed: (k: string) => boolean }) {
+  const t = useT();
+  const hl = (k: string) => (changed(k) ? "bg-amber-300/40" : "");
+  const lines = (v: unknown) => String(v ?? "").split("\n").filter((x) => x.trim());
+  const ids = [["shop_ice", "ICE"], ["shop_if", "IF"], ["shop_rc", "RC"], ["shop_patente", "Patente"]].filter(([k]) => String(s[k] ?? "").trim());
+  const m = (c: number) => formatMoney(c, t.lang);
+  return (
+    <aside aria-label={t("set_preview")} className="w-full flex-[1_1_260px] md:sticky md:top-16 md:max-w-[320px]" data-testid="set-preview">
+      <div className="muted mb-2 text-xs font-bold">{t("set_preview")} · {t("set_preview_live")}</div>
+      <div className="rounded bg-white p-4 font-mono text-[12px] leading-relaxed text-black shadow-lg" dir={s.default_language === "ar" ? "rtl" : "ltr"}>
+        {s.shop_logo ? <img src={String(s.shop_logo)} alt="" className={`mx-auto mb-1 h-12 object-contain grayscale ${hl("shop_logo")}`} /> : null}
+        <div className={`text-center text-[15px] font-bold ${hl("shop_name")}`}>{String(s.shop_name ?? "")}</div>
+        {lines(s.shop_address).map((l, i) => <div key={i} className={`text-center ${hl("shop_address")}`}>{l}</div>)}
+        {String(s.shop_phone ?? "").trim() && <div className={`text-center ${hl("shop_phone")}`} dir="ltr">{String(s.shop_phone)}</div>}
+        {ids.map(([k, name]) => <div key={k} className={`text-center ${hl(k)}`}>{name} : {String(s[k])}</div>)}
+        {lines(s.receipt_header).map((l, i) => <div key={i} className={`text-center ${hl("receipt_header")}`}>{l}</div>)}
+        <div className="my-2 border-t border-dashed border-stone-500" />
+        <div className="flex justify-between"><span>2 × {t("set_preview_item")}</span><span dir="ltr">{m(10000)}</span></div>
+        <div className="flex justify-between"><span>1 × {t("set_preview_item")}</span><span dir="ltr">{m(1200)}</span></div>
+        <div className="my-2 border-t border-dashed border-stone-500" />
+        <div className="flex justify-between text-[14px] font-bold"><span>TOTAL</span><span dir="ltr">{m(11200)}</span></div>
+        {lines(s.receipt_footer).map((l, i) => <div key={i} className={`mt-1 text-center ${hl("receipt_footer")}`}>{l}</div>)}
+        {s.receipt_show_qr ? <div className={`mx-auto mt-2 h-16 w-16 border-4 border-double border-black ${hl("receipt_show_qr")}`} aria-label="QR" /> : null}
+      </div>
+      <p className="muted mt-2 text-xs">{t("set_preview_hint")}</p>
+    </aside>
   );
 }
 
